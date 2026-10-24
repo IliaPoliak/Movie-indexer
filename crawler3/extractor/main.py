@@ -169,7 +169,6 @@ def extract_movie(
 
 
     # 15. ALL CAST
-    '''
     cast_tags = extract_text(
         r'<ol class="people scroller">\s*'
         r'(.*?)'
@@ -217,7 +216,6 @@ def extract_movie(
         movie["top_cast"] = ""
     else:
         movie["top_cast"] = cast
-    '''
             
     return movie
     
