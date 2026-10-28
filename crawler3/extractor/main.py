@@ -170,13 +170,14 @@ def extract_movie(
 
     # 15. ALL CAST
     cast_tags = extract_text(
-        r'<ol class="people scroller">\s*'
+        r'<section class="panel pad">\s*'
+        r'<h3>Cast <span>\d+</span></h3>\s*'
         r'(.*?)'
-        r'</ol>',
+        r'</section>',
         html,
     )
 
-    cast_tags = re.split(r'</li>\s*<li class="card">', cast_tags)
+    cast_tags = re.split(r'</li>\s*<li', cast_tags)
 
     cast = []
   
@@ -213,13 +214,12 @@ def extract_movie(
         })
 
     if cast[0]["name"] == "" and cast[0]["id"] == "" and cast[0]["role"] == "":
-        movie["top_cast"] = ""
+        movie["all_cast"] = ""
     else:
-        movie["top_cast"] = cast
+        movie["all_cast"] = cast
             
     return movie
     
-
 
 if __name__ == "__main__":
     main()

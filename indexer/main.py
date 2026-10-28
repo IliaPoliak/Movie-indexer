@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import keyboard
 
 from config import CSV_FILE, INDEX_FILE
 from utils import load_movies, build_index, search
@@ -56,50 +57,159 @@ def main():
         if not query:
             continue
 
-        for method in ("standard", "smoothed"):
-            results = search(
-                query,
-                movies,
-                inverted_index,
-                document_frequencies,
-                method,
-            )
-
-            if method == "standard":
-                print("")
-                print("┏━┓╺┳╸┏━┓┏┓╻╺┳┓┏━┓┏━┓╺┳┓   ╻╺┳┓┏━╸")
-                print("┗━┓ ┃ ┣━┫┃┗┫ ┃┃┣━┫┣┳┛ ┃┃   ┃ ┃┃┣╸ ")
-                print("┗━┛ ╹ ╹ ╹╹ ╹╺┻┛╹ ╹╹┗╸╺┻┛   ╹╺┻┛╹  ")
-                print()
-
-            elif method == "smoothed":
-                print("┏━┓┏┳┓┏━┓┏━┓╺┳╸╻ ╻┏━╸╺┳┓   ╻╺┳┓┏━╸")
-                print("┗━┓┃┃┃┃ ┃┃ ┃ ┃ ┣━┫┣╸  ┃┃   ┃ ┃┃┣╸ ")
-                print("┗━┛╹ ╹┗━┛┗━┛ ╹ ╹ ╹┗━╸╺┻┛   ╹╺┻┛╹  ")
-                print()
-
-            if not results:
-                print("No matching movies found.")
-                continue
-
-            for rank, (movie, score) in enumerate(results[:10], start=1):
-                print(
-                    f"{rank:02d}. "
-                    f"\033[1m{movie.get('title', 'Unknown title')}\033[0m "
-                    f"({movie.get('year', 'N/A')}) "
-                    f"- score: {score:.4f}"
+        results1 = search(
+                    query,
+                    movies,
+                    inverted_index,
+                    document_frequencies,
+                    "standard",
                 )
 
-                genres = movie.get('genres', 'N/A')
-                if genres != 'N/A':
-                    print(f"    Genres: ", end="")
-                    for i, genre in enumerate(genres):
-                        if i != len(genres) - 1:
-                            print(f"{genre}, ", end="")
-                        else: 
-                            print(genre)
-                                            
-                print()
+        results2 = search(
+                        query,
+                        movies,
+                        inverted_index,
+                        document_frequencies,
+                        "smoothed",
+                    )
+
+        result_selected = 1
+        outer_loop_running = True
+        mode = "search results" # "search results" | "movie entry"
+        while outer_loop_running:
+            print("\n"*50)
+
+            if mode == "search results":
+
+                for method in ("standard", "smoothed"):
+                    
+                    results = results1 if method == "standard" else results2
+
+                    if method == "standard":
+                        print()
+                        print("┏━┓╺┳╸┏━┓┏┓╻╺┳┓┏━┓┏━┓╺┳┓   ╻╺┳┓┏━╸")
+                        print("┗━┓ ┃ ┣━┫┃┗┫ ┃┃┣━┫┣┳┛ ┃┃   ┃ ┃┃┣╸ ")
+                        print("┗━┛ ╹ ╹ ╹╹ ╹╺┻┛╹ ╹╹┗╸╺┻┛   ╹╺┻┛╹  ")
+                        print()
+
+                    elif method == "smoothed":
+                        print()
+                        print("┏━┓┏┳┓┏━┓┏━┓╺┳╸╻ ╻┏━╸╺┳┓   ╻╺┳┓┏━╸")
+                        print("┗━┓┃┃┃┃ ┃┃ ┃ ┃ ┣━┫┣╸  ┃┃   ┃ ┃┃┣╸ ")
+                        print("┗━┛╹ ╹┗━┛┗━┛ ╹ ╹ ╹┗━╸╺┻┛   ╹╺┻┛╹  ")
+                        print()
+
+                    if not results:
+                        print("No matching movies found.")
+                        continue
+
+                    for rank, (movie, score) in enumerate(results[:10], start=1):
+
+                        if (method == "standard" and result_selected == rank) or (method == "smoothed" and result_selected == rank+10):
+
+                            print(
+                                "\033[94m"
+                                f"> {rank:02d}. "
+                                f"\033[1m{movie.get('title', 'Unknown title')}\033[22m "
+                                f"({movie.get('year', 'N/A')}) "
+                                f"- score: {score:.4f}"
+                                "\033[0m"
+                            )
+
+                        else:
+
+                            print(
+                                f"{rank:02d}. "
+                                f"\033[1m{movie.get('title', 'Unknown title')}\033[0m "
+                                f"({movie.get('year', 'N/A')}) "
+                                f"- score: {score:.4f}"
+                            )
+
+
+                while True:
+                    event = keyboard.read_event()
+
+                    # Ignore key-release events
+                    if event.event_type != keyboard.KEY_DOWN:
+                        continue
+
+                    if event.name == "down":
+                        if result_selected != 20:
+                            result_selected += 1
+                    
+                        elif result_selected == 20:
+                            result_selected = 1
+                    
+                        break
+
+                    if event.name == "up":
+                        if result_selected != 1:
+                            result_selected -= 1
+                    
+                        elif result_selected == 1:
+                            result_selected = 20
+
+                        break
+
+                    elif event.name == "esc":
+                        outer_loop_running = False
+                        break
+
+                    elif event.name == "enter":
+                        mode = "movie entry"
+                        break
+
+            elif mode == "movie entry":
+
+                if result_selected <= 10:
+                    results = results1
+                elif result_selected > 10:
+                    results = results2
+
+                for rank, (movie, score) in enumerate(results[:10], start=1):
+
+                    if result_selected == rank or result_selected-10 == rank:
+
+                        print(
+                            f"{rank:02d}. "
+                            f"\033[1m{movie.get('title', 'Unknown title')}\033[0m "
+                            f"({movie.get('year', 'N/A')}) "
+                            f"- score: {score:.4f}"
+                        )
+
+                        print()
+                        genres = movie.get('genres', 'N/A')
+                        if genres != 'N/A':
+                            print(f"\033[1mGenres:\033[0m ", end="")
+                            for i, genre in enumerate(genres):
+                                if i != len(genres) - 1:
+                                    print(f"{genre}, ", end="")
+                                else: 
+                                    print(genre)
+
+                        print()
+                        print(f"\033[1mDuration:\033[0m {movie.get('duration_in_minutes', 'N/A')} (minutes)")
+                        print()
+                        print(f"\033[1mRating:\033[0m {movie.get('rating', 'N/A')}% ({movie.get('num_of_ratings', 'N/A')})")
+                        print()
+                        print(f"\033[1mLanguage:\033[0m {movie.get('language', 'N/A')}")
+                        print()
+                        print(f"\033[1mBudget:\033[0m {movie.get('budget_usd', 'N/A')}\t\t\033[1mRevenue:\033[0m {movie.get('revenue_usd', 'N/A')}")
+                        print()
+                        print(f"\033[1mDescription:\033[0m {movie.get('description', 'N/A')}")
+
+                        # TODO: display crew and cast in a table
+
+                while True:
+                    event = keyboard.read_event()
+
+                    # Ignore key-release events
+                    if event.event_type != keyboard.KEY_DOWN:
+                        continue
+
+                    elif event.name == "esc":
+                        mode = "search results"
+                        break
 
 
 if __name__ == "__main__":

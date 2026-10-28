@@ -128,7 +128,7 @@ def extract_text(value):
 # ┗━┛ ╹ ╹ ╹╹ ╹╺┻┛╹ ╹╹┗╸╺┻┛   ╹╺┻┛╹  
 def standard_idf(term, total_documents, document_frequencies): # IDF method 1: Standard inverse document frequency
     
-    df = document_frequencies.get(term, 0)
+    df = document_frequencies.get(term, 0) # number of documents contaning the term
 
     if df == 0:
         return 0.0
@@ -141,7 +141,7 @@ def standard_idf(term, total_documents, document_frequencies): # IDF method 1: S
 # ┗━┛╹ ╹┗━┛┗━┛ ╹ ╹ ╹┗━╸╺┻┛   ╹╺┻┛╹  
 def smoothed_idf(term, total_documents, document_frequencies): # IDF method 2: Smoothed inverse document frequency
   
-    df = document_frequencies.get(term, 0)
+    df = document_frequencies.get(term, 0) # number of documents contaning the term
 
     return math.log(
         (total_documents + 1) / (df + 1)
@@ -183,12 +183,38 @@ def search(query, movies, inverted_index, document_frequencies, method):
             tf = 1 + math.log(frequency)
             scores[int(doc_id)] += tf * idf
 
+    
     ranked_results = sorted(
         scores.items(),
         key=lambda item: item[1],
         reverse=True,
     )
 
+    # in progress, assuming popularity in result sorting
+    '''
+    ranked_results = []
+
+    for doc_id, relevance_score in scores.items():
+        movie = movies[doc_id]
+
+        try:
+            rating_count = max(
+                0, int(movie.get("num_of_ratings", 0) or 0)
+            )
+        except (ValueError, TypeError):
+            rating_count = 0
+
+        popularity_score = math.log(rating_count) # math.log1p(rating_count)
+
+        final_score = relevance_score + (
+            1 * popularity_score
+        )
+
+        ranked_results.append((doc_id, final_score))
+
+    ranked_results.sort(key=lambda item: item[1], reverse=True)
+    '''
+    
     return [
         (movies[doc_id], score)
         for doc_id, score in ranked_results
