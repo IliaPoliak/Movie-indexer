@@ -1,20 +1,45 @@
 import json
 from pathlib import Path
 import keyboard
+import os
+import sys
+import time
+
+from pyspark.sql import SparkSession
 
 from config import CSV_FILE, INDEX_FILE
-from utils import load_movies, build_index, search
+from utils import load_movies, load_movies_spark, build_index, build_index_spark, search
 
 
-def main():
+def main(spark):
 
     if not Path(INDEX_FILE).exists():
 
-        movies = load_movies(CSV_FILE)
+        # ----------- #
+        # LOAD MOVIES #
+        # ----------- #
+        start = time.perf_counter()
+        
+        #movies = load_movies(CSV_FILE) # without spark
 
-        inverted_index, document_frequencies, document_lengths = (
-            build_index(movies)
-        )
+        movies_rdd = load_movies_spark(spark, CSV_FILE).cache() # with spark
+        movies = [m for _, m in sorted(movies_rdd.collect(), key=lambda x: x[0])]
+        
+        end = time.perf_counter()
+        print(f"Loaded movies in: {end - start:.6f} seconds")
+
+        
+        # ----------------------- #
+        # BUILD AN INVERTED INDEX #
+        # ----------------------- #
+        start = time.perf_counter()
+
+        # inverted_index, document_frequencies, document_lengths = build_index(movies) # without spark
+        inverted_index, document_frequencies, document_lengths = build_index_spark(movies_rdd) # with spark
+
+        end = time.perf_counter()
+        print(f"Built index in: {end - start:.6f} seconds")
+
 
         # Save the index and supporting information.
         saved_index = {
@@ -45,7 +70,18 @@ def main():
         print(f"Loaded data from {INDEX_FILE}")
         print()
 
-        movies = load_movies(CSV_FILE)
+        # ----------- #
+        # LOAD MOVIES #
+        # ----------- #
+        start = time.perf_counter()
+        
+        #movies = load_movies(CSV_FILE) # without spark
+
+        movies_rdd = load_movies_spark(spark, CSV_FILE).cache() # with spark
+        movies = [m for _, m in sorted(movies_rdd.collect(), key=lambda x: x[0])]
+        
+        end = time.perf_counter()
+        print(f"Loaded movies in: {end - start:.6f} seconds")
         
 
     while True:
@@ -211,6 +247,15 @@ def main():
                         mode = "search results"
                         break
 
-
 if __name__ == "__main__":
-    main()
+    
+    os.environ["PYSPARK_PYTHON"] = sys.executable
+    os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
+
+    
+    spark = (SparkSession.builder.appName("MovieIndex").master("local[*]")
+         .config("spark.driver.memory", "4g")
+         .config("spark.ui.enabled", "false")
+         .getOrCreate())
+    main(spark)
+    spark.stop()

@@ -1,1 +1,11 @@
 *.html
+
+.venv/
+__pycache__/
+wiki_dump/data/
+wiki_dump/output/
+wiki_dump/small/
+wiki_dump/joined.jsonl
+wiki_dump/movies_enriched.csv
+4. consultation/lucene_index/
+4. consultation/4. consultation/

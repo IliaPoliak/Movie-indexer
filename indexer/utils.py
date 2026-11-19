@@ -4,6 +4,8 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from pyspark.sql import SparkSession, functions as F
+
 
 from config import TEXT_FIELDS, STRUCTURED_FIELDS
 
@@ -31,6 +33,37 @@ def load_movies(filename):
     print(f"Loaded movies from {filename}")
 
     return movies
+
+
+# ╻  ┏━┓┏━┓╺┳┓   ┏┳┓┏━┓╻ ╻╻┏━╸┏━┓   ┏━┓┏━┓┏━┓┏━┓╻┏ 
+# ┃  ┃ ┃┣━┫ ┃┃   ┃┃┃┃ ┃┃┏┛┃┣╸ ┗━┓   ┗━┓┣━┛┣━┫┣┳┛┣┻┓
+# ┗━╸┗━┛╹ ╹╺┻┛   ╹ ╹┗━┛┗┛ ╹┗━╸┗━┛   ┗━┛╹  ╹ ╹╹┗╸╹ ╹
+def load_movies_spark(spark, filename):
+    df = (
+        spark.read
+        .option("header", True)
+        .option("multiLine", True)
+        .option("quote", '"')
+        .option("escape", '"')
+        .option("encoding", "UTF-8")
+        .csv(filename)
+    )
+    df = df.toDF(*[c.lstrip("\ufeff") for c in df.columns])
+
+    def parse_item(item):
+        doc_id, row = item
+        movie = row.asDict()
+        for field in STRUCTURED_FIELDS:
+            movie[field] = parse_structured(movie.get(field) or "")
+        return (doc_id, movie)
+
+    return (
+        df.rdd
+        .zipWithIndex()                              # (row, idx) in file order
+        .map(lambda p: (p[1], p[0]))                 # (doc_id, row)
+        .repartition(spark.sparkContext.defaultParallelism)  # spread the parsing
+        .map(parse_item)
+    )
 
 
 # ┏━┓┏━┓┏━┓┏━┓┏━╸   ┏━┓╺┳╸┏━┓╻ ╻┏━╸╺┳╸╻ ╻┏━┓┏━╸╺┳┓
@@ -96,6 +129,38 @@ def build_index(movies):
         dict(document_frequencies),
         document_lengths,
     )
+
+
+# ┏┓ ╻ ╻╻╻  ╺┳┓   ╻┏┓╻╺┳┓┏━╸╻ ╻   ┏━┓┏━┓┏━┓┏━┓╻┏ 
+# ┣┻┓┃ ┃┃┃   ┃┃   ┃┃┗┫ ┃┃┣╸ ┏╋┛   ┗━┓┣━┛┣━┫┣┳┛┣┻┓
+# ┗━┛┗━┛╹┗━╸╺┻┛   ╹╹ ╹╺┻┛┗━╸╹ ╹   ┗━┛╹  ╹ ╹╹┗╸╹ ╹
+def build_index_spark(movies_rdd):
+    def doc_to_postings(item):
+        doc_id, movie = item
+        text = " ".join(extract_text(movie.get(f, "")) for f in TEXT_FIELDS)
+        counts = Counter(tokenize(text))
+        return [(term, (doc_id, freq)) for term, freq in counts.items()]
+
+    # (term, (doc_id, tf)): each pair appears once, so no reduce is needed
+    tf = movies_rdd.flatMap(doc_to_postings).cache()
+
+    doc_lengths = (
+        tf.map(lambda x: (x[1][0], x[1][1]))
+          .reduceByKey(lambda a, b: a + b)
+          .collectAsMap()
+    )
+
+    postings = (
+        tf.groupByKey()
+          .mapValues(lambda v: {str(d): f for d, f in v})
+          .collectAsMap()
+    )
+
+    # df is just the number of docs in each postings list, so no third job
+    doc_freqs = {t: len(p) for t, p in postings.items()}
+
+    tf.unpersist()
+    return postings, doc_freqs, {str(k): v for k, v in doc_lengths.items()}
 
 
 # ╺┳╸┏━┓╻┏ ┏━╸┏┓╻╻╺━┓┏━╸
